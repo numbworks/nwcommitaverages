@@ -57,13 +57,6 @@ class _MessageCollectionCLIManager():
     @staticmethod
     def field_equals_to(name: str, value: str) -> str:
         return f"{name}:'{value}'"
-class _MessageCollection(
-    _MessageCollectionCLIManager,
-    _MessageCollectionAsciiBannerManager):
-
-    '''Collects all the messages used for logging and for the exceptions.'''
-
-    pass
 
 # CLASSES
 class AsciiBannerManager:
@@ -81,7 +74,7 @@ class AsciiBannerManager:
         """Validates the provided 'version'."""
 
         if not version or not version.strip():
-            raise ValueError(_MessageCollection.provided_version_empty_whitespace())
+            raise ValueError(_MessageCollectionAsciiBannerManager.provided_version_empty_whitespace())
     def __create_figlet(self) -> tuple:
         
         """Returns a tuple containing the figlet and its width."""
@@ -316,7 +309,7 @@ class CLIManager():
                 monthly_status.year_month,
                 monthly_status.dates,
                 len(monthly_status.timestamps),
-                str(f"{monthly_status.avg_minutes:.2f}").replace("0.00", _MessageCollection.not_enough_data()),
+                str(f"{monthly_status.avg_minutes:.2f}").replace("0.00", _MessageCollectionCLIManager.not_enough_data()),
                 ", ".join(monthly_status.ref_names)
             ]
             rows.append(row)
@@ -325,7 +318,7 @@ class CLIManager():
             "Total",
             total_status.days,
             total_status.commits,
-            str(f"{total_status.avg_minutes:.2f}").replace("0.00", _MessageCollection.not_enough_data()),
+            str(f"{total_status.avg_minutes:.2f}").replace("0.00", _MessageCollectionCLIManager.not_enough_data()),
             len(total_status.ref_names)
         ]
         rows.append(total_row)
@@ -369,7 +362,7 @@ class CLIManager():
         yaml_data : list[dict[str, object]] = []
 
         for monthly_status in monthly_statuses:
-            avg_min = str(f"{monthly_status.avg_minutes:.2f}").replace("0.00", _MessageCollection.not_enough_data())
+            avg_min = str(f"{monthly_status.avg_minutes:.2f}").replace("0.00", _MessageCollectionCLIManager.not_enough_data())
             
             record : dict[str, object] = {
                 HEADER.YEARMONTH.value: monthly_status.year_month,
@@ -380,7 +373,7 @@ class CLIManager():
             }
             yaml_data.append(record)
 
-        total_avg_min = str(f"{total_status.avg_minutes:.2f}").replace("0.00", _MessageCollection.not_enough_data())
+        total_avg_min = str(f"{total_status.avg_minutes:.2f}").replace("0.00", _MessageCollectionCLIManager.not_enough_data())
         total_record : dict[str, object] = {
             HEADER.YEARMONTH.value: "Total",
             HEADER.DAYS.value: total_status.days,
@@ -409,9 +402,9 @@ class CLIManager():
         """Logs the folder_path."""
 
         if (folder_path):
-            self.__logging_function(_MessageCollection.field_equals_to("Folder", folder_path))
+            self.__logging_function(_MessageCollectionCLIManager.field_equals_to("Folder", folder_path))
         else:
-            self.__logging_function(_MessageCollection.field_equals_to("Folder", str(Path.cwd())))
+            self.__logging_function(_MessageCollectionCLIManager.field_equals_to("Folder", str(Path.cwd())))
 
         self.__logging_function("")     
     def __log_monthly_statuses(self, monthly_statuses : list[MonthlyStatus], total_status : TotalStatus) -> None:
