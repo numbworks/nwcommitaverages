@@ -147,7 +147,7 @@ class CommitAverageCalculator():
             "HEAD->master",
             master_branch_name,
             f"origin/{master_branch_name}",
-            f"HEAD->{master_branch_name}",
+            f"HEAD->{master_branch_name}"
         }
 
         for ref_name in ref_names:
