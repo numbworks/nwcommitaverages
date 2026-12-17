@@ -1,6 +1,7 @@
 v2.1.0
 - Application:
 	- Feature: added support for Total row.
+	- Feature: added support for dynamic master branch name retrieval.
 - Maintenance:
 	- Renamed DailyAvgMin -> AvgMinutes.
 - Documentation:
