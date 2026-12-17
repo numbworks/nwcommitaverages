@@ -1,3 +1,11 @@
+v2.1.0
+- Application:
+	- Feature: added support for Total row.
+- Maintenance:
+	- Renamed DailyAvgMin -> AvgMinutes.
+- Documentation:
+	- Feature: updated to v2.1.0.
+
 v2.0.1 - BREAKING CHANGES
 - Application:
 	- Feature: added support for mini banner.
