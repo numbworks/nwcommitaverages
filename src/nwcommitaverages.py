@@ -45,6 +45,15 @@ class MonthlyStatus():
     avg_minutes : float
     ref_names : list[str]
 @dataclass(frozen = True)
+class TotalStatus():
+
+    '''Represents the total summary status.'''
+
+    days : int
+    commits : int
+    avg_minutes : float
+    ref_names : list[str]
+@dataclass(frozen = True)
 class Summary():
 
     '''Represents a summary.'''
@@ -52,6 +61,7 @@ class Summary():
     commit_items : list[CommitItem]
     daily_statuses : list[DailyStatus]
     monthly_statuses : list[MonthlyStatus]
+    total_status : TotalStatus
 class CommitAverageCalculator():
     
     '''Calculates custom averages related to the current git repository.'''
@@ -275,7 +285,35 @@ class CommitAverageCalculator():
             monthly_statuses.append(monthly_status)
 
         return monthly_statuses
-    
+    def __create_total_status(self, monthly_statuses : list[MonthlyStatus]) -> TotalStatus:
+
+        '''Creates a TotalStatus object out of monthly_statuses.'''
+
+        days : int = sum(status.dates for status in monthly_statuses)
+        commits : int = sum(len(status.timestamps) for status in monthly_statuses)
+
+        avg_minutes : float = 0.0
+        if monthly_statuses:
+            avg_minutes = round(sum(status.avg_minutes for status in monthly_statuses) / len(monthly_statuses), 2)
+
+        ref_names : list[str] = []
+        seen = set()
+
+        for status in monthly_statuses:
+            for ref in status.ref_names:
+                if ref and ref not in seen:
+                    seen.add(ref)
+                    ref_names.append(ref)
+
+        total_status : TotalStatus = TotalStatus(
+            days = days,
+            commits = commits,
+            avg_minutes = avg_minutes,
+            ref_names = ref_names
+        )
+
+        return total_status
+
     def run(self, folder_path: Optional[str] = None) -> Summary:
 
         '''Returns a Summary or raises an Exception.'''
@@ -285,11 +323,13 @@ class CommitAverageCalculator():
 
         daily_statuses : list[DailyStatus] = self.__create_daily_statuses(commit_items = commit_items)
         monthly_statuses : list[MonthlyStatus] = self.__create_monthly_statuses(daily_statuses = daily_statuses)
-       
+        total_status : TotalStatus = self.__create_total_status(monthly_statuses = monthly_statuses)
+
         summary : Summary = Summary(
             commit_items = commit_items,
             daily_statuses = daily_statuses,
-            monthly_statuses = monthly_statuses
+            monthly_statuses = monthly_statuses,
+            total_status = total_status
         )
 
         return summary
