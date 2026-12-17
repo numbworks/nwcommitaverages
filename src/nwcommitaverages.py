@@ -105,7 +105,35 @@ class CommitAverageCalculator():
         )
 
         return updated    
-    def __clean_ref_names(self, ref_names : list[str]) -> list[str]:
+    def __get_master_branch_name(self, folder_path : Optional[str]) -> str:
+
+        '''Retrieves the default or current branch name (falls back to "master").'''
+
+        base_cmd : list[str] = ["git", "-C", folder_path] if folder_path else ["git"]
+
+        for args in (
+            ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+            ["rev-parse", "--abbrev-ref", "HEAD"]):
+
+            try:
+                
+                output : CompletedProcess = subprocess.run(
+                    [*base_cmd, *args],
+                    capture_output = True,
+                    text = True,
+                    check = True,
+                )
+
+                branch : str = output.stdout.strip()
+
+                if branch and branch != "HEAD":
+                    return branch.removeprefix("origin/")
+            
+            except Exception:
+                continue
+
+        return "master"    
+    def __clean_ref_names(self, ref_names : list[str], master_branch_name : str) -> list[str]:
 
         '''Clean branch names.'''
         
@@ -113,12 +141,20 @@ class CommitAverageCalculator():
             return ref_names
 
         cleaned : list[str] = []
+        ignored_ref_names : set[str] = {
+            "origin/HEAD",
+            "origin/master",
+            "HEAD->master",
+            master_branch_name,
+            f"origin/{master_branch_name}",
+            f"HEAD->{master_branch_name}",
+        }
 
         for ref_name in ref_names:
 
             ref_name = ref_name.replace(" ", "")
 
-            if ref_name in ["origin/HEAD", "origin/master", "HEAD->master"]:
+            if ref_name in ignored_ref_names:
                 continue
           
             if ref_name.startswith("tag:"):
@@ -183,7 +219,7 @@ class CommitAverageCalculator():
             commit_items.append(commit_item)
 
         return commit_items
-    def __clean_commit_items(self, commit_items : list[CommitItem]) -> list[CommitItem]:
+    def __clean_commit_items(self, commit_items : list[CommitItem], master_branch_name : str) -> list[CommitItem]:
 
         '''Cleans every commit_item.ref_names in commit items.'''
 
@@ -191,7 +227,10 @@ class CommitAverageCalculator():
 
         for commit_item in commit_items:
 
-            new_ref_names : list[str] = self.__clean_ref_names(ref_names = commit_item.ref_names)
+            new_ref_names : list[str] = self.__clean_ref_names(
+                ref_names = commit_item.ref_names,
+                master_branch_name = master_branch_name)
+            
             new_commit_item : CommitItem = self.__update_ref_names(commit_item = commit_item, ref_names = new_ref_names)
 
             cleaned.append(new_commit_item)
@@ -318,8 +357,10 @@ class CommitAverageCalculator():
 
         '''Returns a Summary or raises an Exception.'''
 
+        master_branch_name : str = self.__get_master_branch_name(folder_path = folder_path)
+
         commit_items : list[CommitItem] = self.__get_commit_items(folder_path)
-        commit_items = self.__clean_commit_items(commit_items = commit_items)
+        commit_items = self.__clean_commit_items(commit_items = commit_items, master_branch_name = master_branch_name)
 
         daily_statuses : list[DailyStatus] = self.__create_daily_statuses(commit_items = commit_items)
         monthly_statuses : list[MonthlyStatus] = self.__create_monthly_statuses(daily_statuses = daily_statuses)

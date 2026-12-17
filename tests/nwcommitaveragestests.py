@@ -1,4 +1,5 @@
 # GLOBAL MODULES
+import subprocess
 import unittest
 from datetime import datetime, timezone
 from subprocess import CompletedProcess
@@ -69,6 +70,65 @@ class CommitAverageCalculatorTestCase(unittest.TestCase):
         self.assertEqual(expected.date_str, actual.date_str)
         self.assertEqual(expected.timestamp_int, actual.timestamp_int)
         self.assertEqual(expected.timestamp_dt, actual.timestamp_dt)
+    def test_getmasterbranchname_shouldreturnbranchfromsymbolicref_whenavailable(self) -> None:
+
+        # Arrange
+        completed_process : CompletedProcess = CompletedProcess(args = [], returncode = 0, stdout = "origin/main\n")
+
+        # Act
+        with patch("subprocess.run", return_value = completed_process) as run:
+            actual : str = CommitAverageCalculator()._CommitAverageCalculator__get_master_branch_name(folder_path = "/repo")  # type: ignore
+
+        # Assert
+        run.assert_called_once_with(
+            ["git", "-C", "/repo", "symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+            capture_output = True,
+            text = True,
+            check = True
+        )
+        self.assertEqual("main", actual)
+    def test_getmasterbranchname_shouldfallbacktorevparse_whensymbolicreffails(self) -> None:
+
+        # Arrange
+        ok_process : CompletedProcess = CompletedProcess(args = [], returncode = 0, stdout = "develop\n")
+        side_effect = lambda cmd, **kwargs: (_ for _ in ()).throw(subprocess.CalledProcessError(returncode = 1, cmd = cmd)) if "symbolic-ref" in cmd else ok_process
+
+        # Act
+        with patch("subprocess.run", side_effect = side_effect) as mocked_run:
+            actual : str = CommitAverageCalculator()._CommitAverageCalculator__get_master_branch_name(folder_path = None)  # type: ignore
+
+        # Assert
+        self.assertEqual(2, mocked_run.call_count)
+        self.assertEqual("develop", actual)
+    def test_getmasterbranchname_shouldfallbacktomaster_whencommandsfailordetachedhead(self) -> None:
+
+        # Arrange
+        detached_process : CompletedProcess = CompletedProcess(args = [], returncode = 0, stdout = "HEAD\n")
+        side_effect = lambda cmd, **kwargs: (_ for _ in ()).throw(Exception("not set")) if "symbolic-ref" in cmd else detached_process
+
+        # Act
+        with patch("subprocess.run", side_effect = side_effect):
+            actual : str = CommitAverageCalculator()._CommitAverageCalculator__get_master_branch_name(folder_path = None)  # type: ignore
+
+        # Assert
+        self.assertEqual("master", actual)
+    def test_cleanrefnames_shouldignorecustommasterbranchrefs_whenprovided(self) -> None:
+
+        # Arrange
+        ref_names : list[str] = [
+            "origin/main",
+            "HEAD -> main",
+            "origin/master",
+            "origin/feature-y",
+            "origin/other-branch",
+        ]
+        expected : list[str] = ["feature-y", "other-branch"]
+
+        # Act
+        actual : list[str] = CommitAverageCalculator()._CommitAverageCalculator__clean_ref_names(ref_names = ref_names, master_branch_name = "main")  # type: ignore
+
+        # Assert
+        self.assertEqual(expected, actual)
     def test_cleanrefnames_shouldreturncleanedlist_whenrefnamescontainssomeremovableitems(self) -> None:
 
         # Arrange
@@ -83,7 +143,7 @@ class CommitAverageCalculatorTestCase(unittest.TestCase):
         expected : list[str] = ["bugfix", "feature-x"]
 
         # Act
-        actual : list[str] = CommitAverageCalculator()._CommitAverageCalculator__clean_ref_names(ref_names = ref_names)  # type: ignore
+        actual : list[str] = CommitAverageCalculator()._CommitAverageCalculator__clean_ref_names(ref_names = ref_names, master_branch_name = "master")  # type: ignore
 
         # Assert
         self.assertEqual(expected, actual)
@@ -94,7 +154,7 @@ class CommitAverageCalculatorTestCase(unittest.TestCase):
         expected : list[str] = []
 
         # Act
-        actual : list[str] = CommitAverageCalculator()._CommitAverageCalculator__clean_ref_names(ref_names = ref_names)  # type: ignore
+        actual : list[str] = CommitAverageCalculator()._CommitAverageCalculator__clean_ref_names(ref_names = ref_names, master_branch_name = "master")  # type: ignore
 
         # Assert
         self.assertEqual(expected, actual)
@@ -186,7 +246,7 @@ class CommitAverageCalculatorTestCase(unittest.TestCase):
         ]
 
         # Act
-        actual : list[CommitItem] = CommitAverageCalculator()._CommitAverageCalculator__clean_commit_items(commit_items = [commit_item])  # type: ignore
+        actual : list[CommitItem] = CommitAverageCalculator()._CommitAverageCalculator__clean_commit_items(commit_items = [commit_item], master_branch_name = "master")  # type: ignore
 
         # Assert
         self.assertEqual(len(actual), 1)
@@ -311,21 +371,23 @@ class CommitAverageCalculatorTestCase(unittest.TestCase):
         folder_path : Optional[str] = "/workspaces/nwsomething"
         expected_total : TotalStatus = TotalStatus(days = 0, commits = 0, avg_minutes = 0.0, ref_names = [])
 
-        with patch.object(ca_calculator, "_CommitAverageCalculator__get_commit_items", return_value=[]) as mocked_get_commit_items, \
-             patch.object(ca_calculator, "_CommitAverageCalculator__clean_commit_items", return_value=[]) as mocked_clean_commit_items, \
-             patch.object(ca_calculator, "_CommitAverageCalculator__create_daily_statuses", return_value=[]) as mocked_create_daily_statuses, \
-             patch.object(ca_calculator, "_CommitAverageCalculator__create_monthly_statuses", return_value=[]) as mocked_create_monthly_statuses, \
-             patch.object(ca_calculator, "_CommitAverageCalculator__create_total_status", return_value=expected_total) as mocked_create_total_status:
+        with patch.object(ca_calculator, "_CommitAverageCalculator__get_master_branch_name", return_value = "main") as get_master_branch, \
+             patch.object(ca_calculator, "_CommitAverageCalculator__get_commit_items", return_value=[]) as get_commit_items, \
+             patch.object(ca_calculator, "_CommitAverageCalculator__clean_commit_items", return_value=[]) as clean_commit_items, \
+             patch.object(ca_calculator, "_CommitAverageCalculator__create_daily_statuses", return_value=[]) as create_daily_statuses, \
+             patch.object(ca_calculator, "_CommitAverageCalculator__create_monthly_statuses", return_value=[]) as create_monthly_statuses, \
+             patch.object(ca_calculator, "_CommitAverageCalculator__create_total_status", return_value=expected_total) as create_total_status:
 
             # Act
             summary : Summary = ca_calculator.run(folder_path = folder_path)
 
             # Assert
-            mocked_get_commit_items.assert_called_once_with(folder_path)
-            mocked_clean_commit_items.assert_called_once_with(commit_items = [])
-            mocked_create_daily_statuses.assert_called_once_with(commit_items = [])
-            mocked_create_monthly_statuses.assert_called_once_with(daily_statuses = [])
-            mocked_create_total_status.assert_called_once_with(monthly_statuses = [])
+            get_master_branch.assert_called_once_with(folder_path = folder_path)
+            get_commit_items.assert_called_once_with(folder_path)
+            clean_commit_items.assert_called_once_with(commit_items = [], master_branch_name = "main")
+            create_daily_statuses.assert_called_once_with(commit_items = [])
+            create_monthly_statuses.assert_called_once_with(daily_statuses = [])
+            create_total_status.assert_called_once_with(monthly_statuses = [])
 
             self.assertIsInstance(summary, Summary)
             self.assertEqual(expected_total, summary.total_status)
