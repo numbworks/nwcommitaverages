@@ -383,7 +383,7 @@ def main():
 
     try:
 
-        project_name: str = "nwmetalinks"
+        project_name: str = "nwcommitaverages"
         setting_collection : SettingCollection = SettingCollectionFactory().create(project_name = project_name)
 
         create_staging(setting_collection = setting_collection)
