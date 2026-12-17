@@ -1,7 +1,7 @@
 '''Contains project information.'''
 
 # INFORMATION
-PROJECT_VERSION : str = "2.0.1"
+PROJECT_VERSION : str = "2.1.0"
 PROJECT_AUTHOR : str = "numbworks"
 PROJECT_ALIAS : str = "nwcavg"
 

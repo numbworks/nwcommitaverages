@@ -45,6 +45,15 @@ class MonthlyStatus():
     avg_minutes : float
     ref_names : list[str]
 @dataclass(frozen = True)
+class TotalStatus():
+
+    '''Represents the total summary status.'''
+
+    days : int
+    commits : int
+    avg_minutes : float
+    ref_names : list[str]
+@dataclass(frozen = True)
 class Summary():
 
     '''Represents a summary.'''
@@ -52,6 +61,7 @@ class Summary():
     commit_items : list[CommitItem]
     daily_statuses : list[DailyStatus]
     monthly_statuses : list[MonthlyStatus]
+    total_status : TotalStatus
 class CommitAverageCalculator():
     
     '''Calculates custom averages related to the current git repository.'''
@@ -95,7 +105,35 @@ class CommitAverageCalculator():
         )
 
         return updated    
-    def __clean_ref_names(self, ref_names : list[str]) -> list[str]:
+    def __get_master_branch_name(self, folder_path : Optional[str]) -> str:
+
+        '''Retrieves the default or current branch name (falls back to "master").'''
+
+        base_cmd : list[str] = ["git", "-C", folder_path] if folder_path else ["git"]
+
+        for args in (
+            ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+            ["rev-parse", "--abbrev-ref", "HEAD"]):
+
+            try:
+                
+                output : CompletedProcess = subprocess.run(
+                    [*base_cmd, *args],
+                    capture_output = True,
+                    text = True,
+                    check = True,
+                )
+
+                branch : str = output.stdout.strip()
+
+                if branch and branch != "HEAD":
+                    return branch.removeprefix("origin/")
+            
+            except Exception:
+                continue
+
+        return "master"    
+    def __clean_ref_names(self, ref_names : list[str], master_branch_name : str) -> list[str]:
 
         '''Clean branch names.'''
         
@@ -103,12 +141,20 @@ class CommitAverageCalculator():
             return ref_names
 
         cleaned : list[str] = []
+        ignored_ref_names : set[str] = {
+            "origin/HEAD",
+            "origin/master",
+            "HEAD->master",
+            master_branch_name,
+            f"origin/{master_branch_name}",
+            f"HEAD->{master_branch_name}"
+        }
 
         for ref_name in ref_names:
 
             ref_name = ref_name.replace(" ", "")
 
-            if ref_name in ["origin/HEAD", "origin/master", "HEAD->master"]:
+            if ref_name in ignored_ref_names:
                 continue
           
             if ref_name.startswith("tag:"):
@@ -173,7 +219,7 @@ class CommitAverageCalculator():
             commit_items.append(commit_item)
 
         return commit_items
-    def __clean_commit_items(self, commit_items : list[CommitItem]) -> list[CommitItem]:
+    def __clean_commit_items(self, commit_items : list[CommitItem], master_branch_name : str) -> list[CommitItem]:
 
         '''Cleans every commit_item.ref_names in commit items.'''
 
@@ -181,7 +227,10 @@ class CommitAverageCalculator():
 
         for commit_item in commit_items:
 
-            new_ref_names : list[str] = self.__clean_ref_names(ref_names = commit_item.ref_names)
+            new_ref_names : list[str] = self.__clean_ref_names(
+                ref_names = commit_item.ref_names,
+                master_branch_name = master_branch_name)
+            
             new_commit_item : CommitItem = self.__update_ref_names(commit_item = commit_item, ref_names = new_ref_names)
 
             cleaned.append(new_commit_item)
@@ -275,21 +324,53 @@ class CommitAverageCalculator():
             monthly_statuses.append(monthly_status)
 
         return monthly_statuses
-    
+    def __create_total_status(self, monthly_statuses : list[MonthlyStatus]) -> TotalStatus:
+
+        '''Creates a TotalStatus object out of monthly_statuses.'''
+
+        days : int = sum(status.dates for status in monthly_statuses)
+        commits : int = sum(len(status.timestamps) for status in monthly_statuses)
+
+        avg_minutes : float = 0.0
+        if monthly_statuses:
+            avg_minutes = round(sum(status.avg_minutes for status in monthly_statuses) / len(monthly_statuses), 2)
+
+        ref_names : list[str] = []
+        seen = set()
+
+        for status in monthly_statuses:
+            for ref in status.ref_names:
+                if ref and ref not in seen:
+                    seen.add(ref)
+                    ref_names.append(ref)
+
+        total_status : TotalStatus = TotalStatus(
+            days = days,
+            commits = commits,
+            avg_minutes = avg_minutes,
+            ref_names = ref_names
+        )
+
+        return total_status
+
     def run(self, folder_path: Optional[str] = None) -> Summary:
 
         '''Returns a Summary or raises an Exception.'''
 
+        master_branch_name : str = self.__get_master_branch_name(folder_path = folder_path)
+
         commit_items : list[CommitItem] = self.__get_commit_items(folder_path)
-        commit_items = self.__clean_commit_items(commit_items = commit_items)
+        commit_items = self.__clean_commit_items(commit_items = commit_items, master_branch_name = master_branch_name)
 
         daily_statuses : list[DailyStatus] = self.__create_daily_statuses(commit_items = commit_items)
         monthly_statuses : list[MonthlyStatus] = self.__create_monthly_statuses(daily_statuses = daily_statuses)
-       
+        total_status : TotalStatus = self.__create_total_status(monthly_statuses = monthly_statuses)
+
         summary : Summary = Summary(
             commit_items = commit_items,
             daily_statuses = daily_statuses,
-            monthly_statuses = monthly_statuses
+            monthly_statuses = monthly_statuses,
+            total_status = total_status
         )
 
         return summary

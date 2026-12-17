@@ -17,7 +17,7 @@ from tabulate import tabulate
 from typing import Callable, Final, Optional
 
 # NW/LOCAL MODULES
-from nwcommitaverages import CommitAverageCalculator, MonthlyStatus, Summary
+from nwcommitaverages import CommitAverageCalculator, MonthlyStatus, Summary, TotalStatus
 from setupinfo import CLI_NAME, CLI_DESCRIPTION, PROJECT_VERSION
 
 # GENERIC CLASSES
@@ -36,7 +36,7 @@ class HEADER(StrEnum):
     YEARMONTH = "YearMonth"
     DAYS = "Days"
     COMMITS = "Commits"
-    DAILYAVGMIN = "DailyAvgMin"
+    DAILYAVGMIN = "AvgMinutes"
     REFNAMES = "RefNames"
 
 # STATIC CLASSES
@@ -57,13 +57,6 @@ class _MessageCollectionCLIManager():
     @staticmethod
     def field_equals_to(name: str, value: str) -> str:
         return f"{name}:'{value}'"
-class _MessageCollection(
-    _MessageCollectionCLIManager,
-    _MessageCollectionAsciiBannerManager):
-
-    '''Collects all the messages used for logging and for the exceptions.'''
-
-    pass
 
 # CLASSES
 class AsciiBannerManager:
@@ -81,7 +74,7 @@ class AsciiBannerManager:
         """Validates the provided 'version'."""
 
         if not version or not version.strip():
-            raise ValueError(_MessageCollection.provided_version_empty_whitespace())
+            raise ValueError(_MessageCollectionAsciiBannerManager.provided_version_empty_whitespace())
     def __create_figlet(self) -> tuple:
         
         """Returns a tuple containing the figlet and its width."""
@@ -295,14 +288,14 @@ class CLIManager():
         self.__tw_manager = tw_manager
         self.__logging_function = logging_function
 
-    def __convert_to_table(self, monthly_statuses : list[MonthlyStatus]) -> str:
+    def __convert_to_table(self, monthly_statuses : list[MonthlyStatus], total_status : TotalStatus) -> str:
 
         '''
             Converts monthly_statuses to a table.
         
             Example:
                 +-------------+--------+-----------+---------------+--------------------------------+
-                | YearMonth   |   Days |   Commits |   DailyAvgMin | RefNames                       |
+                | YearMonth   |   Days |   Commits |   AvgMinutes  | RefNames                       |
                 +=============+========+===========+===============+================================+
                 | 2023-08     |      2 |         6 |        721.28 |  v3.2.0, v3.3.0                |
                 +-------------+--------+-----------+---------------+--------------------------------+
@@ -316,16 +309,24 @@ class CLIManager():
                 monthly_status.year_month,
                 monthly_status.dates,
                 len(monthly_status.timestamps),
-                str(f"{monthly_status.avg_minutes:.2f}"),
+                str(f"{monthly_status.avg_minutes:.2f}").replace("0.00", _MessageCollectionCLIManager.not_enough_data()),
                 ", ".join(monthly_status.ref_names)
             ]
-            row[3] = str(row[3]).replace("0.00", _MessageCollection.not_enough_data())
             rows.append(row)
 
+        total_row : list[object] = [
+            "Total",
+            total_status.days,
+            total_status.commits,
+            str(f"{total_status.avg_minutes:.2f}").replace("0.00", _MessageCollectionCLIManager.not_enough_data()),
+            len(total_status.ref_names)
+        ]
+        rows.append(total_row)
+
         table : str = tabulate(
-            rows, 
-            headers = [HEADER.YEARMONTH, HEADER.DAYS, HEADER.COMMITS, HEADER.DAILYAVGMIN, HEADER.REFNAMES], 
-            tablefmt = "grid", 
+            rows,
+            headers = [HEADER.YEARMONTH, HEADER.DAYS, HEADER.COMMITS, HEADER.DAILYAVGMIN, HEADER.REFNAMES],
+            tablefmt = "grid",
             disable_numparse = True
         )
 
@@ -337,18 +338,23 @@ class CLIManager():
         max_length : int = max((len(line) for line in table.splitlines()), default=0)
 
         return max_length
-    def __convert_to_yaml(self, monthly_statuses : list[MonthlyStatus]) -> str:
+    def __convert_to_yaml(self, monthly_statuses : list[MonthlyStatus], total_status : TotalStatus) -> str:
         
         '''
-            Converts monthly_statuses to a YAML block.
+            Converts monthly_statuses and total_status to a YAML block.
         
             Example:
                 - YearMonth: "2023-08"
                   Days: 2
                   Commits: 6
-                  DailyAvgMin: 721.28
+                  AvgMinutes: 721.28
                   RefNames: "v3.2.0, v3.3.0"
-                - ...
+
+                - YearMonth: "Total"
+                  Days: 2
+                  Commits: 6
+                  AvgMinutes: 721.28
+                  RefNames: 2
 
             Note: "sort_keys = False" preserves the insertion order of the headers.
         '''
@@ -356,7 +362,7 @@ class CLIManager():
         yaml_data : list[dict[str, object]] = []
 
         for monthly_status in monthly_statuses:
-            avg_min = str(f"{monthly_status.avg_minutes:.2f}").replace("0.00", _MessageCollection.not_enough_data())
+            avg_min = str(f"{monthly_status.avg_minutes:.2f}").replace("0.00", _MessageCollectionCLIManager.not_enough_data())
             
             record : dict[str, object] = {
                 HEADER.YEARMONTH.value: monthly_status.year_month,
@@ -366,6 +372,16 @@ class CLIManager():
                 HEADER.REFNAMES.value: ", ".join(monthly_status.ref_names)
             }
             yaml_data.append(record)
+
+        total_avg_min = str(f"{total_status.avg_minutes:.2f}").replace("0.00", _MessageCollectionCLIManager.not_enough_data())
+        total_record : dict[str, object] = {
+            HEADER.YEARMONTH.value: "Total",
+            HEADER.DAYS.value: total_status.days,
+            HEADER.COMMITS.value: total_status.commits,
+            HEADER.DAILYAVGMIN.value: float(total_avg_min) if total_avg_min.replace('.', '', 1).isdigit() else total_avg_min,
+            HEADER.REFNAMES.value: len(total_status.ref_names)
+        }
+        yaml_data.append(total_record)
 
         yaml_str : str = yaml.dump(yaml_data, sort_keys = False, default_flow_style = False)
         yaml_str = yaml_str.replace(f"\n- {HEADER.YEARMONTH.value}:", f"\n\n- {HEADER.YEARMONTH.value}:")
@@ -386,12 +402,12 @@ class CLIManager():
         """Logs the folder_path."""
 
         if (folder_path):
-            self.__logging_function(_MessageCollection.field_equals_to("Folder", folder_path))
+            self.__logging_function(_MessageCollectionCLIManager.field_equals_to("Folder", folder_path))
         else:
-            self.__logging_function(_MessageCollection.field_equals_to("Folder", str(Path.cwd())))
+            self.__logging_function(_MessageCollectionCLIManager.field_equals_to("Folder", str(Path.cwd())))
 
         self.__logging_function("")     
-    def __log_monthly_statuses(self, monthly_statuses : list[MonthlyStatus]) -> None:
+    def __log_monthly_statuses(self, monthly_statuses : list[MonthlyStatus], total_status : TotalStatus) -> None:
 
         '''
             Logs monthly_statuses as table or YAML.
@@ -399,14 +415,14 @@ class CLIManager():
 
         terminal_width : int = self.__tw_manager.get_or_cutoff()
 
-        table : str = self.__convert_to_table(monthly_statuses)
+        table : str = self.__convert_to_table(monthly_statuses, total_status)
         table_max_length : int = self.__calculate_table_max_lenght(table)
 
         if table_max_length < terminal_width:
             self.__logging_function(table)
         else:
-            yaml_str : str = self.__convert_to_yaml(monthly_statuses)
-            self.__logging_function(yaml_str)  
+            yaml_str : str = self.__convert_to_yaml(monthly_statuses, total_status)
+            self.__logging_function(yaml_str)
    
     def parse(self) -> None:
 
@@ -421,7 +437,11 @@ class CLIManager():
             self.__log_folder_path(folder_path = folder_path)
 
             summary : Summary = self.__ca_calculator.run(folder_path = folder_path)
-            self.__log_monthly_statuses(monthly_statuses = summary.monthly_statuses);
+
+            self.__log_monthly_statuses(
+                monthly_statuses = summary.monthly_statuses,
+                total_status = summary.total_status
+            )
 
         except Exception as e:
 
