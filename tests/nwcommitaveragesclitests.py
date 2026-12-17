@@ -374,15 +374,15 @@ class CLIManagerTestCase(unittest.TestCase):
         )
 
         self.monthly_statuses_table : str = (
-            "+-------------+--------+-----------+-----------------+------------------------+\n"
-            "| YearMonth   |   Days |   Commits |   AvgMinutes    | RefNames               |\n"
-            "+=============+========+===========+=================+========================+\n"
-            "| 2023-08     |      2 |         6 |        721.28   | v3.2.0, v3.3.0         |\n"
-            "+-------------+--------+-----------+-----------------+------------------------+\n"
-            "| 2023-09     |      1 |         1 | Not enough data | v3.4.0                 |\n"
-            "+-------------+--------+-----------+-----------------+------------------------+\n"
-            "| Total       |      3 |         7 |        360.64   | v3.2.0, v3.3.0, v3.4.0 |\n"
-            "+-------------+--------+-----------+-----------------+------------------------+"
+            "+-------------+--------+-----------+-----------------+----------------+\n"
+            "| YearMonth   |   Days |   Commits |   AvgMinutes    | RefNames       |\n"
+            "+=============+========+===========+=================+================+\n"
+            "| 2023-08     |      2 |         6 |        721.28   | v3.2.0, v3.3.0 |\n"
+            "+-------------+--------+-----------+-----------------+----------------+\n"
+            "| 2023-09     |      1 |         1 | Not enough data | v3.4.0         |\n"
+            "+-------------+--------+-----------+-----------------+----------------+\n"
+            "| Total       |      3 |         7 |        360.64   | 2              |\n"
+            "+-------------+--------+-----------+-----------------+----------------+"
         )
 
         self.monthly_statuses_yaml : str = (
@@ -402,7 +402,7 @@ class CLIManagerTestCase(unittest.TestCase):
             "  Days: 3\n"
             "  Commits: 7\n"
             "  AvgMinutes: 360.64\n"
-            "  RefNames: v3.2.0, v3.3.0, v3.4.0\n"
+            "  RefNames: 3\n"
         )
 
     def test_converttotable_shouldreturnexpectedtablestring_wheninvoked(self) -> None:
@@ -418,7 +418,7 @@ class CLIManagerTestCase(unittest.TestCase):
     def test_calculatetablemaxlenght_shouldreturnexpectedinteger_wheninvoked(self) -> None:
 
         # Arrange
-        expected : int = 79
+        expected : int = 71
 
         # Act
         actual : int = CLIManager()._CLIManager__calculate_table_max_lenght(table = self.monthly_statuses_table) # type: ignore

@@ -302,7 +302,7 @@ class CLIManager():
         
             Example:
                 +-------------+--------+-----------+---------------+--------------------------------+
-                | YearMonth   |   Days |   Commits |   AvgMinutes | RefNames                       |
+                | YearMonth   |   Days |   Commits |   AvgMinutes  | RefNames                       |
                 +=============+========+===========+===============+================================+
                 | 2023-08     |      2 |         6 |        721.28 |  v3.2.0, v3.3.0                |
                 +-------------+--------+-----------+---------------+--------------------------------+
@@ -326,7 +326,7 @@ class CLIManager():
             total_status.days,
             total_status.commits,
             str(f"{total_status.avg_minutes:.2f}").replace("0.00", _MessageCollection.not_enough_data()),
-            ", ".join(total_status.ref_names)
+            len(total_status.ref_names)
         ]
         rows.append(total_row)
 
@@ -361,7 +361,7 @@ class CLIManager():
                   Days: 2
                   Commits: 6
                   AvgMinutes: 721.28
-                  RefNames: "v3.2.0, v3.3.0"
+                  RefNames: 2
 
             Note: "sort_keys = False" preserves the insertion order of the headers.
         '''
@@ -386,7 +386,7 @@ class CLIManager():
             HEADER.DAYS.value: total_status.days,
             HEADER.COMMITS.value: total_status.commits,
             HEADER.DAILYAVGMIN.value: float(total_avg_min) if total_avg_min.replace('.', '', 1).isdigit() else total_avg_min,
-            HEADER.REFNAMES.value: ", ".join(total_status.ref_names)
+            HEADER.REFNAMES.value: len(total_status.ref_names)
         }
         yaml_data.append(total_record)
 
