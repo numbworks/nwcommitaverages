@@ -8,7 +8,7 @@ from unittest.mock import patch
 # LOCAL MODULES
 import sys, os
 sys.path.append(os.path.dirname(__file__).replace('tests', 'src'))
-from nwcommitaverages import CommitAverageCalculator, DailyStatus, CommitItem, MonthlyStatus, Summary
+from nwcommitaverages import CommitAverageCalculator, DailyStatus, CommitItem, MonthlyStatus, Summary, TotalStatus
 
 # SUPPORT METHODS
 # TEST CLASSES
@@ -270,16 +270,52 @@ class CommitAverageCalculatorTestCase(unittest.TestCase):
         self.assertEqual(expected[0].timestamps, actual[0].timestamps)
         self.assertAlmostEqual(expected[0].avg_minutes, actual[0].avg_minutes, places = 2)
         self.assertCountEqual(expected[0].ref_names, actual[0].ref_names)
+    def test_createtotalstatus_shouldreturnexpectedtotalstatus_wheninvoked(self) -> None:
+
+        # Arrange
+        monthly_statuses : list[MonthlyStatus] = [
+            MonthlyStatus(
+                year_month = "2019-04",
+                dates = 15,
+                timestamps = [1554000000] * 89,
+                avg_minutes = 66.11,
+                ref_names = ["v1.2.0"]
+            ),
+            MonthlyStatus(
+                year_month = "2026-02",
+                dates = 16,
+                timestamps = [1700000000] * 204,
+                avg_minutes = 87.80,
+                ref_names = ["v1.8.0"]
+            )
+        ]
+        expected : TotalStatus = TotalStatus(
+            days = 31,
+            commits = 293,
+            avg_minutes = 76.95,
+            ref_names = ["v1.2.0", "v1.8.0"]
+        )
+
+        # Act
+        actual : TotalStatus = CommitAverageCalculator()._CommitAverageCalculator__create_total_status(monthly_statuses = monthly_statuses)  # type: ignore
+
+        # Assert
+        self.assertEqual(expected.days, actual.days)
+        self.assertEqual(expected.commits, actual.commits)
+        self.assertAlmostEqual(expected.avg_minutes, actual.avg_minutes, places = 2)
+        self.assertEqual(expected.ref_names, actual.ref_names)
     def test_run_shouldcallexpectedprivatemethodsandreturnasummary_wheninvoked(self) -> None:
 
         # Arrange
         ca_calculator : CommitAverageCalculator = CommitAverageCalculator()
         folder_path : Optional[str] = "/workspaces/nwsomething"
+        expected_total : TotalStatus = TotalStatus(days = 0, commits = 0, avg_minutes = 0.0, ref_names = [])
 
         with patch.object(ca_calculator, "_CommitAverageCalculator__get_commit_items", return_value=[]) as mocked_get_commit_items, \
              patch.object(ca_calculator, "_CommitAverageCalculator__clean_commit_items", return_value=[]) as mocked_clean_commit_items, \
              patch.object(ca_calculator, "_CommitAverageCalculator__create_daily_statuses", return_value=[]) as mocked_create_daily_statuses, \
-             patch.object(ca_calculator, "_CommitAverageCalculator__create_monthly_statuses", return_value=[]) as mocked_create_monthly_statuses:
+             patch.object(ca_calculator, "_CommitAverageCalculator__create_monthly_statuses", return_value=[]) as mocked_create_monthly_statuses, \
+             patch.object(ca_calculator, "_CommitAverageCalculator__create_total_status", return_value=expected_total) as mocked_create_total_status:
 
             # Act
             summary : Summary = ca_calculator.run(folder_path = folder_path)
@@ -289,8 +325,10 @@ class CommitAverageCalculatorTestCase(unittest.TestCase):
             mocked_clean_commit_items.assert_called_once_with(commit_items = [])
             mocked_create_daily_statuses.assert_called_once_with(commit_items = [])
             mocked_create_monthly_statuses.assert_called_once_with(daily_statuses = [])
+            mocked_create_total_status.assert_called_once_with(monthly_statuses = [])
 
             self.assertIsInstance(summary, Summary)
+            self.assertEqual(expected_total, summary.total_status)
 
 # MAIN
 if __name__ == "__main__":

@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 # LOCAL MODULES
 import sys, os
 sys.path.append(os.path.dirname(__file__).replace('tests', 'src'))
-from nwcommitaverages import MonthlyStatus, Summary
+from nwcommitaverages import MonthlyStatus, Summary, TotalStatus
 from nwcommitaveragescli import _MessageCollection, APFactory, APAdapter, AsciiBannerManager, CLIManager, CLISTRING, TerminalWindowManager
 
 # SUPPORT METHODS
@@ -366,28 +366,43 @@ class CLIManagerTestCase(unittest.TestCase):
             )
         ]
 
+        self.total_status : TotalStatus = TotalStatus(
+            days = 3,
+            commits = 7,
+            avg_minutes = 360.64,
+            ref_names = ["v3.2.0", "v3.3.0", "v3.4.0"]
+        )
+
         self.monthly_statuses_table : str = (
-            "+-------------+--------+-----------+---------------+----------------+\n"
-            "| YearMonth   |   Days |   Commits |   DailyAvgMin | RefNames       |\n"
-            "+=============+========+===========+===============+================+\n"
-            "| 2023-08     |      2 |         6 |        721.28 | v3.2.0, v3.3.0 |\n"
-            "+-------------+--------+-----------+---------------+----------------+\n"
-            "| 2023-09     |      1 |         1 | Not enough data | v3.4.0       |\n"
-            "+-------------+--------+-----------+---------------+----------------+"
+            "+-------------+--------+-----------+-----------------+------------------------+\n"
+            "| YearMonth   |   Days |   Commits |   AvgMinutes    | RefNames               |\n"
+            "+=============+========+===========+=================+========================+\n"
+            "| 2023-08     |      2 |         6 |        721.28   | v3.2.0, v3.3.0         |\n"
+            "+-------------+--------+-----------+-----------------+------------------------+\n"
+            "| 2023-09     |      1 |         1 | Not enough data | v3.4.0                 |\n"
+            "+-------------+--------+-----------+-----------------+------------------------+\n"
+            "| Total       |      3 |         7 |        360.64   | v3.2.0, v3.3.0, v3.4.0 |\n"
+            "+-------------+--------+-----------+-----------------+------------------------+"
         )
 
         self.monthly_statuses_yaml : str = (
             "- YearMonth: 2023-08\n"
             "  Days: 2\n"
             "  Commits: 6\n"
-            "  DailyAvgMin: 721.28\n"
+            "  AvgMinutes: 721.28\n"
             "  RefNames: v3.2.0, v3.3.0\n"
             "\n"
             "- YearMonth: 2023-09\n"
             "  Days: 1\n"
             "  Commits: 1\n"
-            "  DailyAvgMin: Not enough data\n"
+            "  AvgMinutes: Not enough data\n"
             "  RefNames: v3.4.0\n"
+            "\n"
+            "- YearMonth: Total\n"
+            "  Days: 3\n"
+            "  Commits: 7\n"
+            "  AvgMinutes: 360.64\n"
+            "  RefNames: v3.2.0, v3.3.0, v3.4.0\n"
         )
 
     def test_converttotable_shouldreturnexpectedtablestring_wheninvoked(self) -> None:
@@ -396,14 +411,14 @@ class CLIManagerTestCase(unittest.TestCase):
         # Act, Assert
         with patch("nwcommitaveragescli.tabulate", return_value = self.monthly_statuses_table) as tabulate:
             
-            actual : str = CLIManager()._CLIManager__convert_to_table(monthly_statuses = self.monthly_statuses) # type: ignore
+            actual : str = CLIManager()._CLIManager__convert_to_table(monthly_statuses = self.monthly_statuses, total_status = self.total_status) # type: ignore
 
             tabulate.assert_called_once()
             self.assertEqual(actual, self.monthly_statuses_table)
     def test_calculatetablemaxlenght_shouldreturnexpectedinteger_wheninvoked(self) -> None:
 
         # Arrange
-        expected : int = 69
+        expected : int = 79
 
         # Act
         actual : int = CLIManager()._CLIManager__calculate_table_max_lenght(table = self.monthly_statuses_table) # type: ignore
@@ -413,12 +428,10 @@ class CLIManagerTestCase(unittest.TestCase):
     def test_converttoyaml_shouldreturnexpectedyamlstring_wheninvoked(self) -> None:
 
         # Arrange
-
-
         # Act, Assert
         with patch("yaml.dump", return_value = self.monthly_statuses_yaml.replace("\n\n-", "\n-")) as yaml_dump:
             
-            actual : str = CLIManager()._CLIManager__convert_to_yaml(monthly_statuses = self.monthly_statuses) # type: ignore
+            actual : str = CLIManager()._CLIManager__convert_to_yaml(monthly_statuses = self.monthly_statuses, total_status = self.total_status) # type: ignore
 
             yaml_dump.assert_called_once()
             self.assertEqual(actual, self.monthly_statuses_yaml)
@@ -428,6 +441,7 @@ class CLIManagerTestCase(unittest.TestCase):
         # Arrange
         logging_function : Mock = Mock()
         monthly_statuses : list[MonthlyStatus] = []
+        total_status : TotalStatus = self.total_status
 
         table : str = "some table"
         terminal_width : int = 80
@@ -440,10 +454,10 @@ class CLIManagerTestCase(unittest.TestCase):
              patch.object(CLIManager, "_CLIManager__convert_to_yaml") as convert_to_yaml:
 
                 cli_manager : CLIManager = CLIManager(logging_function = logging_function)
-                cli_manager._CLIManager__log_monthly_statuses(monthly_statuses = monthly_statuses) # type: ignore
+                cli_manager._CLIManager__log_monthly_statuses(monthly_statuses = monthly_statuses, total_status = total_status) # type: ignore
 
                 get_or_cutoff.assert_called_once()
-                convert_to_table.assert_called_once_with(monthly_statuses)
+                convert_to_table.assert_called_once_with(monthly_statuses, total_status)
                 calculate_table_max_lenght.assert_called_once_with(table)
                 logging_function.assert_called_once_with(table)
                 
@@ -453,6 +467,7 @@ class CLIManagerTestCase(unittest.TestCase):
         # Arrange
         logging_function : Mock = Mock()
         monthly_statuses : list[MonthlyStatus] = []
+        total_status : TotalStatus = self.total_status
 
         table : str = "some table"
         yaml_str : str = "some yaml"
@@ -466,12 +481,12 @@ class CLIManagerTestCase(unittest.TestCase):
              patch.object(CLIManager, "_CLIManager__convert_to_yaml", return_value = yaml_str) as convert_to_yaml:
 
                 cli_manager : CLIManager = CLIManager(logging_function = logging_function)
-                cli_manager._CLIManager__log_monthly_statuses(monthly_statuses = monthly_statuses) # type: ignore
+                cli_manager._CLIManager__log_monthly_statuses(monthly_statuses = monthly_statuses, total_status = total_status) # type: ignore
 
                 get_or_cutoff.assert_called_once()
-                convert_to_table.assert_called_once_with(monthly_statuses)
+                convert_to_table.assert_called_once_with(monthly_statuses, total_status)
                 calculate_table_max_lenght.assert_called_once_with(table)
-                convert_to_yaml.assert_called_once_with(monthly_statuses)
+                convert_to_yaml.assert_called_once_with(monthly_statuses, total_status)
                 logging_function.assert_called_once_with(yaml_str)
 
     @parameterized.expand([
@@ -486,6 +501,7 @@ class CLIManagerTestCase(unittest.TestCase):
 
         summary: Mock = Mock(spec = Summary)
         summary.monthly_statuses = []
+        summary.total_status = self.total_status
         
         ca_calculator: Mock = Mock()
         ca_calculator.run.return_value = summary
@@ -508,7 +524,10 @@ class CLIManagerTestCase(unittest.TestCase):
             ap_adapter.parse_args.assert_called_once()
             ca_calculator.run.assert_called_once_with(folder_path = folder_path)
 
-            log_monthly_statuses.assert_called_once_with(monthly_statuses = summary.monthly_statuses)
+            log_monthly_statuses.assert_called_once_with(
+                monthly_statuses = summary.monthly_statuses,
+                total_status = summary.total_status
+            )
 
     def test_parse_shouldlogexception_wheninvalidargument(self) -> None:
 
