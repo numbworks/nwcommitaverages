@@ -10,7 +10,8 @@ from unittest.mock import Mock, patch
 import sys, os
 sys.path.append(os.path.dirname(__file__).replace('tests', 'src'))
 from nwcommitaverages import MonthlyStatus, Summary, TotalStatus
-from nwcommitaveragescli import _MessageCollection, APFactory, APAdapter, AsciiBannerManager, CLIManager, CLISTRING, TerminalWindowManager
+from nwcommitaveragescli import APFactory, APAdapter, AsciiBannerManager, CLIManager, CLISTRING, TerminalWindowManager
+from nwcommitaveragescli import _MessageCollectionCLIManager, _MessageCollectionAsciiBannerManager
 
 # SUPPORT METHODS
 # TEST CLASSES
@@ -22,7 +23,7 @@ class MessageCollectionCLIManagerTestCase(unittest.TestCase):
         expected : str = "Not enough data"
 
         # Act
-        actual : str = _MessageCollection.not_enough_data()
+        actual : str = _MessageCollectionCLIManager.not_enough_data()
 
         # Assert
         self.assertEqual(expected, actual)
@@ -35,7 +36,7 @@ class AsciiBannerManagerTestCase(unittest.TestCase):
         with self.assertRaises(ValueError) as context:
             AsciiBannerManager()._AsciiBannerManager__validate(version = None) # type: ignore
 
-        self.assertEqual(_MessageCollection.provided_version_empty_whitespace(), str(context.exception))
+        self.assertEqual(_MessageCollectionAsciiBannerManager.provided_version_empty_whitespace(), str(context.exception))
     def test_validate_shouldraisevalueerror_whenversioniswhitespace(self) -> None:
 
         # Arrange
@@ -45,7 +46,7 @@ class AsciiBannerManagerTestCase(unittest.TestCase):
         with self.assertRaises(ValueError) as context:
             AsciiBannerManager()._AsciiBannerManager__validate(version = version) # type: ignore
 
-        self.assertEqual(_MessageCollection.provided_version_empty_whitespace(), str(context.exception))
+        self.assertEqual(_MessageCollectionAsciiBannerManager.provided_version_empty_whitespace(), str(context.exception))
     def test_createfiglet_shouldreturnexpectedmaxlength_wheninvoked(self) -> None:
 
         # Arrange
